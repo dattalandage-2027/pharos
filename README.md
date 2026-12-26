@@ -51,6 +51,7 @@ read-only SonarQube token and project key are still needed.
   read-only credentials are connected.
 - Food backend structured request logs, Prometheus route metrics, and OTLP spans.
 
-The app code and deployment manifests are prepared but not yet deployed.
+The app and deployment manifests are managed in GitOps. Local changes need a
+new PHAROS image and updated manifests before they appear in the cluster.
 Spot capacity can run interruptible components; persistent monitoring storage
 needs an interruption-aware placement and retention plan.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { equalToken, windowOf } from './index.js';
 import { summarizeTrace, requestLogsByTraceId } from './traces.js';
 import { renderJenkinsMetrics } from './jenkins-metrics.js';
-import { detectIncidents, incidentSignature } from './auto-rca.js';
+import { detectIncidents, detectAlertIncidents, incidentSignature } from './auto-rca.js';
 
 test('access token requires an exact configured match', () => {
   assert.equal(equalToken('secret-value', 'secret-value'), true);
@@ -41,4 +41,26 @@ test('automatic RCA detects a NotReady node and CrashLoopBackOff pod', () => {
   assert.equal(issues[0].reason, 'KubeletNotReady');
   assert.equal(issues[1].reason, 'CrashLoopBackOff');
   assert.match(incidentSignature(issues), /Node\/node-1/);
+});
+
+test('automatic RCA preserves a missing Secret name without exposing values', () => {
+  const issues = detectIncidents({ items: [] }, { items: [{
+    metadata: { uid: 'test-pod', namespace: 'hipal-main', name: 'pharos-secret-test' },
+    spec: { containers: [{ name: 'backend', image: 'backend:test', envFrom: [{ secretRef: { name: 'pharos-missing-secret-test' } }] }] },
+    status: { phase: 'Pending', containerStatuses: [{ name: 'backend', ready: false, state: { waiting: { reason: 'CreateContainerConfigError', message: 'secret not found' } } }] }
+  }] });
+  assert.equal(issues[0].reason, 'CreateContainerConfigError');
+  assert.deepEqual(issues[0].configuration.secretNames, ['pharos-missing-secret-test']);
+  assert.equal(issues[0].configuration.images[0], 'backend:test');
+});
+
+test('automatic RCA includes firing alerts and ignores synthetic heartbeat alerts', () => {
+  const issues = detectAlertIncidents([
+    { fingerprint: 'abc', status: { state: 'active' }, labels: { alertname: 'JenkinsJobFailed', jenkins_job: 'pharos', severity: 'warning' }, annotations: { summary: 'Build failed', description: 'The last completed build returned FAILURE.' } },
+    { status: { state: 'active' }, labels: { alertname: 'Watchdog' } },
+    { status: { state: 'suppressed' }, labels: { alertname: 'FoodBackendHighCPU' } }
+  ]);
+  assert.equal(issues.length, 1);
+  assert.equal(issues[0].key, 'Alert/abc');
+  assert.equal(issues[0].resource, 'pharos');
 });

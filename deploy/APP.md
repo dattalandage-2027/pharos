@@ -174,3 +174,11 @@ snapshot of AWS, OpenCost, node, pod, and traffic data for cost questions once
 the AWS role is connected. Route rates help correlate
 CPU spikes but cannot prove CPU consumption of an individual request; client
 IPs are logged, never used as Prometheus metric labels.
+
+Argus checks pod and node status and firing Alertmanager alerts every minute.
+After a signal persists for a minute, it sends bounded resource status and
+Kubernetes events to HolmesGPT. The response separates what happened, confirmed
+or possible root cause, evidence, impact, and next checks. The Alerts page and
+Slack show the rule's measured condition and investigation hints; the alert
+itself does not prove the underlying root cause. Slack messages do not include
+the later AI analysis.
