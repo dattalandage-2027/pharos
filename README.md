@@ -1,4 +1,4 @@
-# PHAROS
+# PHAROSs
 
 Monitoring Helm values and ordered install commands are in [deploy/README.md](deploy/README.md).
 PHAROS app deployment steps are in [deploy/APP.md](deploy/APP.md).
