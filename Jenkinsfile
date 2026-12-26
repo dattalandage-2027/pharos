@@ -24,6 +24,12 @@ pipeline {
   stages {
     stage('Checkout') {
       steps {
+        sh '''
+          docker run --rm --user root \
+            --volume "$WORKSPACE:/workspace" \
+            alpine:3.22 \
+            sh -c 'rm -rf /workspace/node_modules /workspace/dist'
+        '''
         deleteDir()
         checkout scm
         script {
@@ -41,18 +47,16 @@ pipeline {
     }
 
     stage('Validate Application') {
-      agent {
-        docker {
-          image 'node:22-alpine'
-          args '--user root --env HOME=/tmp'
-          reuseNode true
-        }
-      }
       steps {
-        sh 'npm ci --no-audit --no-fund'
-        sh 'npm test'
-        sh 'npx tsc --noEmit'
-        sh 'npm run build'
+        sh '''
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            --env HOME=/tmp \
+            --volume "$WORKSPACE:/workspace" \
+            --workdir /workspace \
+            node:22-alpine \
+            sh -ec 'npm ci --no-audit --no-fund && npm test && npx tsc --noEmit && npm run build'
+        '''
       }
     }
 
