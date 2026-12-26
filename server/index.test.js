@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { equalToken, windowOf } from './index.js';
+import { summarizeTrace, requestLogsByTraceId } from './traces.js';
+import { renderJenkinsMetrics } from './jenkins-metrics.js';
+import { detectIncidents, incidentSignature } from './auto-rca.js';
 
 test('access token requires an exact configured match', () => {
   assert.equal(equalToken('secret-value', 'secret-value'), true);
@@ -12,4 +15,30 @@ test('access token requires an exact configured match', () => {
 test('time range is restricted to known choices', () => {
   assert.equal(windowOf(new URL('https://pharos/api/overview?range=7d')), '7d');
   assert.equal(windowOf(new URL('https://pharos/api/overview?range=90d')), '1h');
+});
+
+test('Tempo detail supplies sub-millisecond duration and request log supplies client IP', () => {
+  const search = { traceID: 'abc', rootTraceName: 'GET /health' };
+  const detail = { batches: [{ scopeSpans: [{ spans: [{ startTimeUnixNano: '1000000000', endTimeUnixNano: '1000532631', attributes: [] }] }] }] };
+  const streams = [{ values: [['1', JSON.stringify({ event: 'http_request', trace_id: 'abc', client_ip: '203.0.113.10' })]] }];
+  const log = requestLogsByTraceId(streams, ['abc']).get('abc');
+  assert.deepEqual(summarizeTrace(search, detail, log), { ...search, durationMs: 0.532631, clientIp: '203.0.113.10' });
+});
+
+test('Jenkins failure metric covers the last completed build', () => {
+  const body = renderJenkinsMetrics([{ name: 'pharos', lastCompletedBuild: { result: 'FAILURE' } }, { name: 'food-backend', lastCompletedBuild: { result: 'SUCCESS' } }]);
+  assert.match(body, /pharos_jenkins_scrape_success 1/);
+  assert.match(body, /pharos_jenkins_job_last_build_failed\{jenkins_job="pharos"\} 1/);
+  assert.match(body, /pharos_jenkins_job_last_build_failed\{jenkins_job="food-backend"\} 0/);
+});
+
+test('automatic RCA detects a NotReady node and CrashLoopBackOff pod', () => {
+  const issues = detectIncidents(
+    { items: [{ metadata: { uid: 'node-1', name: 'node-1' }, status: { conditions: [{ type: 'Ready', status: 'False', reason: 'KubeletNotReady' }] } }] },
+    { items: [{ metadata: { uid: 'pod-1', namespace: 'hipal-main', name: 'api' }, spec: { nodeName: 'node-1' }, status: { phase: 'Running', containerStatuses: [{ name: 'api', ready: false, restartCount: 3, state: { waiting: { reason: 'CrashLoopBackOff' } } }] } }] }
+  );
+  assert.equal(issues.length, 2);
+  assert.equal(issues[0].reason, 'KubeletNotReady');
+  assert.equal(issues[1].reason, 'CrashLoopBackOff');
+  assert.match(incidentSignature(issues), /Node\/node-1/);
 });

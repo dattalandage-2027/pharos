@@ -68,10 +68,11 @@ For future image builds, edit the tag in `pharos/deployment.yaml` to the
 new commit SHA, then apply this directory again. PHAROS can start before
 the optional Jenkins, SonarQube, Slack, and AWS integrations are connected.
 
-The `food-backend` Service in `k8s-gitops` has a new `app` label for its
-ServiceMonitor. Apply `deploy/app/food-backend-monitor.yaml`, sync that
-Service, and deploy the newly instrumented food backend image later to
-populate API route charts and Tempo traces.
+The `pharos` Kustomization also includes the food backend and PHAROS Jenkins
+ServiceMonitors, alert rules, Slack routing, and ExternalSecrets. The food
+backend Service must retain its `app: food-backend` label. Deploy the latest
+instrumented food backend image to add observed IPs to spans and precise request
+durations to logs. Recent `/health` requests are excluded from API traffic.
 
 ## 5. Optional Jenkins and Slack credentials
 
@@ -85,8 +86,7 @@ aws iam create-policy-version \
   --policy-arn arn:aws:iam::751605535878:policy/hipal-eso-secrets-read \
   --policy-document file://deploy/iam/eso-secrets-read.json \
   --set-as-default
-kubectl apply -f deploy/app/jenkins-external-secret.yaml
-kubectl apply -f deploy/app/slack-external-secret.yaml
+kubectl apply -k /home/hipal/cloudarchitect/k8s-gitops/pharos
 kubectl -n monitoring wait externalsecret/pharos-jenkins --for=condition=Ready --timeout=2m
 kubectl -n monitoring wait externalsecret/pharos-slack --for=condition=Ready --timeout=2m
 kubectl -n monitoring rollout restart deployment/pharos
@@ -97,20 +97,22 @@ first if the command reports that limit.
 
 ## 6. Route alerts to Slack
 
-The Prometheus stack values now select AlertmanagerConfig objects labeled
-`release: monitoring`. Upgrade the same chart version you installed:
+The Prometheus stack values set the AlertmanagerConfig matcher strategy so
+the receiver in `monitoring` can route workload alerts from other namespaces.
+Upgrade the same chart version you installed:
 
 ```bash
 helm upgrade monitoring oci://ghcr.io/prometheus-community/charts/kube-prometheus-stack \
   --version 96.10.0 -n monitoring -f deploy/values/kube-prometheus-stack.yaml \
   --wait --timeout 10m
-kubectl apply -f deploy/app/slack-alerts.yaml
-kubectl apply -f deploy/app/food-alerts.yaml
-kubectl -n monitoring get alertmanagerconfig,prometheusrule
+kubectl -n monitoring get alertmanagerconfig,prometheusrule,servicemonitor
 ```
 
-This sends firing and resolved alerts to the existing Slack webhook. The
-dashboard itself does not send Slack messages.
+This sends firing and resolved food backend alerts and Jenkins build failures
+to the existing Slack webhook. PHAROS exports the last completed build result
+of every Jenkins job at its authenticated `/metrics` endpoint; Prometheus
+scrapes it through `pharos-jenkins` ServiceMonitor. The dashboard itself does
+not send Slack messages.
 
 ## 7. Add Route 53 DNS
 
