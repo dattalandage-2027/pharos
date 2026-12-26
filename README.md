@@ -40,7 +40,8 @@ These entries are in `ap-south-1`. Keep their values out of Git.
 
 The entries and nonempty properties have been verified. The HolmesGPT chat API
 returned HTTP 200 with the synced OpenAI key. An authenticated read-only
-Jenkins API request returned HTTP 200. No Slack message has been sent. A
+Jenkins API request returned HTTP 200. Alertmanager delivery to Slack was
+verified with the `WorkloadPodUnhealthy` test alert. A
 read-only SonarQube token and project key are still needed.
 
 ## App capabilities in this repository

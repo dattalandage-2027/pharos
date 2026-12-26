@@ -4,6 +4,7 @@ import { equalToken, windowOf } from './index.js';
 import { summarizeTrace, requestLogsByTraceId } from './traces.js';
 import { renderJenkinsMetrics } from './jenkins-metrics.js';
 import { detectIncidents, detectAlertIncidents, incidentSignature } from './auto-rca.js';
+import { formatIncidentSlack } from './slack.js';
 
 test('access token requires an exact configured match', () => {
   assert.equal(equalToken('secret-value', 'secret-value'), true);
@@ -47,11 +48,13 @@ test('automatic RCA preserves a missing Secret name without exposing values', ()
   const issues = detectIncidents({ items: [] }, { items: [{
     metadata: { uid: 'test-pod', namespace: 'hipal-main', name: 'pharos-secret-test' },
     spec: { containers: [{ name: 'backend', image: 'backend:test', envFrom: [{ secretRef: { name: 'pharos-missing-secret-test' } }] }] },
-    status: { phase: 'Pending', containerStatuses: [{ name: 'backend', ready: false, state: { waiting: { reason: 'CreateContainerConfigError', message: 'secret not found' } } }] }
+    status: { phase: 'Pending', containerStatuses: [{ name: 'backend', ready: false, state: { waiting: { reason: 'CreateContainerConfigError', message: 'secret "pharos-missing-secret-test" not found' } } }] }
   }] });
   assert.equal(issues[0].reason, 'CreateContainerConfigError');
   assert.deepEqual(issues[0].configuration.secretNames, ['pharos-missing-secret-test']);
   assert.equal(issues[0].configuration.images[0], 'backend:test');
+  assert.equal(issues[0].finding?.confidence, 'Confirmed');
+  assert.match(issues[0].finding?.cause || '', /pharos-missing-secret-test/);
 });
 
 test('automatic RCA includes firing alerts and ignores synthetic heartbeat alerts', () => {
@@ -63,4 +66,17 @@ test('automatic RCA includes firing alerts and ignores synthetic heartbeat alert
   assert.equal(issues.length, 1);
   assert.equal(issues[0].key, 'Alert/abc');
   assert.equal(issues[0].resource, 'pharos');
+});
+
+test('Slack incident message states a proven missing-Secret cause and next action', () => {
+  const [issue] = detectIncidents({ items: [] }, { items: [{
+    metadata: { uid: 'secret-test', namespace: 'hipal-main', name: 'pharos-secret-test' },
+    spec: { containers: [{ name: 'backend', envFrom: [{ secretRef: { name: 'pharos-missing-secret-test' } }] }] },
+    status: { phase: 'Pending', containerStatuses: [{ name: 'backend', ready: false, state: { waiting: { reason: 'CreateContainerConfigError', message: 'secret "pharos-missing-secret-test" not found' } } }] }
+  }] });
+  const message = formatIncidentSlack([issue, { kind: 'Alert', name: 'WorkloadPodUnhealthy', namespace: 'hipal-main', resource: 'pharos-secret-test', reason: 'WorkloadPodUnhealthy' }], null);
+  assert.match(message, /Confirmed root cause/);
+  assert.match(message, /pharos-missing-secret-test/);
+  assert.match(message, /Create the Secret/);
+  assert.doesNotMatch(message, /Root cause:\* Not confirmed/);
 });

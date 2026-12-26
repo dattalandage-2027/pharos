@@ -37,11 +37,19 @@ export function detectIncidents(nodes, pods) {
     if (!failed) continue;
     const container = waiting || unready;
     const reason = waiting?.state?.waiting?.reason || container?.lastState?.terminated?.reason || phase;
+    const message = waiting?.state?.waiting?.message || container?.lastState?.terminated?.message || pod.status?.message || '';
+    const missingSecret = /secret ["']([^"']+)["'] not found/i.exec(message);
+    const finding = missingSecret ? {
+      confidence: 'Confirmed',
+      cause: `Kubernetes Secret ${missingSecret[1]} is missing from namespace ${pod.metadata?.namespace}. The container cannot start because its configuration refers to that Secret.`,
+      nextCheck: `Create the Secret in ${pod.metadata?.namespace} or correct the Secret name in the pod configuration.`,
+      evidence: message
+    } : null;
     issues.push({
       key: `Pod/${pod.metadata?.uid || `${pod.metadata?.namespace}/${pod.metadata?.name}`}`,
       kind: 'Pod', namespace: pod.metadata?.namespace, name: pod.metadata?.name,
       node: pod.spec?.nodeName || null, reason,
-      message: waiting?.state?.waiting?.message || container?.lastState?.terminated?.message || pod.status?.message || '',
+      message, finding,
       phase, container: container?.name || null,
       restartCount: containers.reduce((total, item) => total + (item.restartCount || 0), 0),
       conditions: (pod.status?.conditions || []).map(condition => ({ type: condition.type, status: condition.status, reason: condition.reason, message: String(condition.message || '').slice(0, 250) })),

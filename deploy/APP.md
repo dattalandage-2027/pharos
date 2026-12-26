@@ -109,10 +109,13 @@ kubectl -n monitoring get alertmanagerconfig,prometheusrule,servicemonitor
 ```
 
 This sends firing and resolved food backend alerts and Jenkins build failures
-to the existing Slack webhook. PHAROS exports the last completed build result
-of every Jenkins job at its authenticated `/metrics` endpoint; Prometheus
-scrapes it through `pharos-jenkins` ServiceMonitor. The dashboard itself does
-not send Slack messages.
+to the existing Slack webhook. PHAROS also sends one direct incident notice
+after a sustained failure is detected. When a Kubernetes error directly proves
+a cause, such as a missing Secret, that notice includes the exact evidence and
+next action without waiting for the 10-minute Prometheus rule. The Argus panel
+shows whether delivery succeeded. PHAROS exports the last completed build
+result of every Jenkins job at its authenticated `/metrics` endpoint;
+Prometheus scrapes it through `pharos-jenkins` ServiceMonitor.
 
 ## 7. Add Route 53 DNS
 
@@ -181,4 +184,6 @@ Kubernetes events to HolmesGPT. The response separates what happened, confirmed
 or possible root cause, evidence, impact, and next checks. The Alerts page and
 Slack show the rule's measured condition and investigation hints; the alert
 itself does not prove the underlying root cause. Slack messages do not include
-the later AI analysis.
+the later AI analysis when a cause is already confirmed by Kubernetes evidence.
+For unconfirmed causes, the direct PHAROS notification includes the Argus
+assessment, clearly marked as unconfirmed.

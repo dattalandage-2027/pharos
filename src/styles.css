@@ -30,3 +30,7 @@
 .argus-workspace .ask-form textarea{min-height:78px}
 .argus-workspace .ai-answer{margin-top:16px}
 @media(max-width:740px){.argus-status-strip{gap:7px}.argus-status-strip>.eyebrow{width:100%;margin:0 0 2px}.argus-connection{flex:1;justify-content:center;min-width:135px}.argus-workspace .argus-panel{padding:17px}.argus-workspace .argus-intro{align-items:flex-start;flex-wrap:wrap;gap:11px}.argus-workspace .argus-orb{width:42px;height:42px}.argus-intro-copy{flex:1 1 calc(100% - 56px)}.clear-chat{margin-left:auto}.argus-workspace .suggestions{margin:14px 0}}
+.confirmed-finding{display:flex;flex-direction:column;gap:5px;margin:10px 0;padding:11px 13px;border:1px solid #496c48;background:#1d3028;border-radius:8px;color:#d9ecdb;font-size:11px;line-height:1.5}
+.confirmed-finding strong{color:#bdf199;font-size:11px}
+.confirmed-finding small{color:#a8cbb0;font-size:10px}
+.slack-delivery{display:flex;align-items:center;gap:7px;margin:-5px 0 12px;color:#afdb9a;font-size:10px}
