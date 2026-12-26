@@ -49,6 +49,11 @@ async function request(url, options = {}) {
   if (!response.ok) throw new Error(`${new URL(url).hostname}: HTTP ${response.status} ${body.slice(0, 160)}`);
   try { return JSON.parse(body); } catch { throw new Error(`${new URL(url).hostname}: invalid JSON`); }
 }
+async function ready(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
+  if (!response.ok) throw new Error(`${new URL(url).hostname}: HTTP ${response.status}`);
+  return { ready: true };
+}
 async function jenkinsJobs() {
   if (!process.env.JENKINS_USERNAME || !process.env.JENKINS_API_TOKEN) throw new Error('Jenkins credentials not configured');
   return request(jenkinsJobsUrl, { headers: { authorization: 'Basic ' + Buffer.from(`${process.env.JENKINS_USERNAME}:${process.env.JENKINS_API_TOKEN}`).toString('base64') } });
@@ -228,6 +233,8 @@ async function handle(req, res) {
       pods: async () => ({ items: (await kubernetes('/api/v1/pods')).items.map(p => ({ metadata: { uid: p.metadata.uid, name: p.metadata.name, namespace: p.metadata.namespace }, spec: { nodeName: p.spec.nodeName }, status: { phase: p.status.phase, containerStatuses: p.status.containerStatuses?.map(c => ({ ready: c.ready, restartCount: c.restartCount })) } })) }),
       volumes: async () => ({ items: (await kubernetes('/api/v1/persistentvolumeclaims')).items.map(v => ({ metadata: { uid: v.metadata.uid, name: v.metadata.name, namespace: v.metadata.namespace }, spec: { storageClassName: v.spec.storageClassName, resources: { requests: { storage: v.spec.resources?.requests?.storage } } }, status: { phase: v.status?.phase, capacity: { storage: v.status?.capacity?.storage } } })) }),
       alerts: () => request(services.alertmanager + '/api/v2/alerts'),
+      lokiReady: () => ready(services.loki + '/ready'),
+      tempoReady: () => ready(services.tempo + '/ready'),
       jobs: jenkinsJobs,
       applications: async () => ({ items: (await kubernetes('/apis/argoproj.io/v1alpha1/namespaces/argocd/applications')).items.map(a => ({ metadata: { uid: a.metadata.uid, name: a.metadata.name }, spec: { source: { targetRevision: a.spec.source?.targetRevision } }, status: { sync: a.status?.sync, health: a.status?.health } })) }),
       costs: () => request(services.opencost + searchParams('/allocation', { window: range, aggregate: 'namespace', accumulate: 'true' })),

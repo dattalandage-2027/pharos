@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Boxes, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, Cloud, Command, Cpu, Database, ExternalLink, GitBranch, HardDrive, Layers3, LayoutDashboard, ListFilter, LoaderCircle, LockKeyhole, Menu, MessageSquareText, Radio, RefreshCw, Search, Server, ShieldCheck, Terminal, TrendingUp, X, Zap } from 'lucide-react';
+import { Activity, AlertCircle, ArrowDownRight, ArrowRight, ArrowUpRight, Bell, Boxes, BrainCircuit, Check, ChevronDown, CircleHelp, Clock3, Cloud, Command, Cpu, Database, ExternalLink, GitBranch, HardDrive, Layers3, LayoutDashboard, ListFilter, LoaderCircle, LockKeyhole, Menu, MessageSquareText, Radio, RefreshCw, Search, Server, ShieldCheck, Terminal, Trash2, TrendingUp, X, Zap } from 'lucide-react';
 import './styles.css';
 
 type Source<T = any> = { ok: true; data: T } | { ok: false; error: string };
@@ -91,6 +91,7 @@ function App() {
   const [answer, setAnswer] = React.useState<any>(null);
   const [asking, setAsking] = React.useState(false);
   const [chatError, setChatError] = React.useState('');
+  const chatRequest = React.useRef<AbortController | null>(null);
 
   const refresh = React.useCallback(async () => {
     if (!token) return;
@@ -135,10 +136,25 @@ function App() {
   const logRows = logs.flatMap(stream => (stream.values || []).map(([ts, line]: [string, string]) => ({ timestamp: Number(ts), ts: new Date(Number(ts)/1e6).toLocaleTimeString(), pod: stream.stream?.pod || 'unknown', namespace: stream.stream?.namespace || '', line }))).sort((a,b) => b.timestamp - a.timestamp).filter(r => `${r.pod} ${r.line}`.toLowerCase().includes(logSearch.toLowerCase())).slice(0, 150);
 
   function signIn(e: React.FormEvent) { e.preventDefault(); sessionStorage.setItem('pharos-token', draft); setToken(draft); setDraft(''); }
+  function clearChat() {
+    chatRequest.current?.abort(); chatRequest.current = null;
+    setQuestion(''); setAnswer(null); setChatError(''); setAsking(false);
+  }
   async function ask(e: React.FormEvent) {
-    e.preventDefault(); if (!question.trim()) return; setAsking(true); setChatError(''); setAnswer(null);
-    try { const response = await fetch('/api/ask', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ask: question }) }); const data = await response.json(); if (!response.ok) throw new Error(data.error); setAnswer(data.data); }
-    catch (e) { setChatError(e instanceof Error ? e.message : 'Investigation failed'); } finally { setAsking(false); }
+    e.preventDefault(); if (!question.trim()) return;
+    chatRequest.current?.abort();
+    const controller = new AbortController(); chatRequest.current = controller;
+    setAsking(true); setChatError(''); setAnswer(null);
+    try {
+      const response = await fetch('/api/ask', { method: 'POST', signal: controller.signal, headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ ask: question }) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      if (chatRequest.current === controller) setAnswer(data.data);
+    } catch (e) {
+      if (chatRequest.current === controller && !(e instanceof DOMException && e.name === 'AbortError')) setChatError(e instanceof Error ? e.message : 'Investigation failed');
+    } finally {
+      if (chatRequest.current === controller) { chatRequest.current = null; setAsking(false); }
+    }
   }
 
   if (!token) return <div className="login"><div className="login-glow"/><div className="login-card"><div className="brand login-brand"><span className="brand-glyph"><Activity size={24}/></span><span>PHAROS<span className="brand-period">.</span></span></div><span className="eyebrow">OPERATIONS INTELLIGENCE</span><h1>See what matters.<br/><em>Know what to do.</em></h1><p>One secure view for your EKS cluster, workloads, delivery pipeline, and AI investigations.</p><form onSubmit={signIn}><label htmlFor="token">Access token</label><div className="token-input"><LockKeyhole size={18}/><input id="token" type="password" required autoFocus value={draft} onChange={e => setDraft(e.target.value)} placeholder="Enter PHAROS token"/></div><button type="submit" className="primary">Open dashboard <ArrowRight size={18}/></button></form><small>hipal-main · ap-south-1 · private observability</small></div></div>;
@@ -181,7 +197,23 @@ function App() {
         <div className="info-note"><CircleHelp size={17}/> OpenCost is a Kubernetes estimate; AWS Cost Explorer is the account bill. These figures differ. The $100 target is not an enforced spending cap.</div>
       </>}
       {page === 'Alerts' && <><section className="panel wide"><SectionTitle eyebrow="ALERTMANAGER" title="Active alerts"/><ErrorBox source={src.alerts}/>{activeAlerts.length ? activeAlerts.map((a,i)=><div className="alert-item" key={i}><div className="alert-mark"><AlertCircle size={19}/></div><div><strong>{a.labels?.alertname || 'Unnamed alert'}</strong><p><b>Signal:</b> {a.annotations?.summary || 'An alert rule is firing.'}</p>{a.annotations?.description && <p><b>What it means:</b> {a.annotations.description}</p>}{a.annotations?.investigation && <p><b>Check next:</b> {a.annotations.investigation}</p>}<small>{a.labels?.severity || 'unknown'} · {a.startsAt ? new Date(a.startsAt).toLocaleString() : 'active'} · {a.labels?.pod || a.labels?.node || a.labels?.jenkins_job || a.labels?.namespace || 'cluster'}</small></div><span className="small-tag">{a.labels?.namespace || 'cluster'}</span></div>) : !hasAlertData ? <Empty title="Alert data unavailable" detail="Check Alertmanager service."/> : <div className="all-clear tall"><div className="all-clear-icon"><Check size={28}/></div><strong>No alerts firing</strong><span>Alertmanager will place active incidents here.</span></div>}</section><div className="info-note"><Bell size={17}/> Alerts report measured conditions. Argus investigates the root cause using pod events, status, logs, and metrics. Slack sends the alert summary, meaning, and next check.</div></>}
-      {page === 'Argus AI' && <div className="argus-layout"><section className="panel argus-panel"><div className="argus-intro"><div className="argus-orb"><BrainCircuit size={30}/></div><span className="eyebrow">POWERED BY HOLMESGPT</span><h2>Ask Argus anything<br/>about your systems.</h2><p>Argus can inspect live Kubernetes state, Prometheus metrics, Loki logs, and Tempo traces. Verify proposed actions before applying them.</p></div><div className="suggestions">{['Why are any pods unhealthy?', 'What caused the latest CPU spike?', 'Summarize errors in hipal-main'].map(q=><button key={q} onClick={()=>setQuestion(q)}><Zap size={15}/>{q}<ArrowUpRight size={15}/></button>)}</div><form className="ask-form" onSubmit={ask}><textarea value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask about a pod, node, alert, spike, or incident…" maxLength={1500}/><div><span>Read-only investigation</span><button className="primary" disabled={asking || !question.trim()}>{asking ? <LoaderCircle size={17} className="spin"/> : <ArrowRight size={17}/>} Investigate</button></div></form>{chatError && <div className="global-error">{chatError}</div>}{answer && <div className="ai-answer"><span className="eyebrow">ARGUS RESPONSE</span><pre>{typeof answer === 'string' ? answer : answer.analysis || answer.answer || answer.response || JSON.stringify(answer,null,2)}</pre>{Array.isArray(answer.tool_calls) && answer.tool_calls.length > 0 && <div className="evidence"><strong>Evidence tools used</strong>{answer.tool_calls.map((tool:any,i:number)=><span key={i}>{tool.tool_name || tool.name || "Investigation tool"}</span>)}</div>}</div>}</section><aside className="argus-side"><div className="panel"><SectionTitle eyebrow="CONTEXT" title="Connected signals"/>{[['Kubernetes',src.nodes?.ok],['Prometheus',src.cpu?.ok],['Loki',true],['Tempo',true]].map(([name,ok]:any)=><div className="signal" key={name}><span>{name}</span><Status ok={!!ok} text={ok ? 'Available' : 'Check source'}/></div>)}</div><div className="panel hint"><span className="eyebrow">GOOD TO KNOW</span><p>Ask one specific question at a time. Include the namespace or pod name for a more precise investigation.</p></div></aside></div>}
+      {page === 'Argus AI' && <div className="argus-workspace">
+        <div className="argus-status-strip" aria-label="Connected signals">
+          <span className="eyebrow">CONNECTED SIGNALS</span>
+          {([['Kubernetes', src.nodes], ['Prometheus', src.cpu], ['Loki', src.lokiReady], ['Tempo', src.tempoReady]] as const).map(([name, source]) => <span className={`argus-connection ${source?.ok ? 'connected' : source ? 'disconnected' : 'checking'}`} key={name}><span className="argus-connection-dot"/>{name}<small>{source?.ok ? 'Connected' : source ? 'Unavailable' : 'Checking'}</small></span>)}
+        </div>
+        <section className="panel argus-panel">
+          <div className="argus-intro">
+            <span className="argus-orb"><BrainCircuit size={24}/></span>
+            <div className="argus-intro-copy"><span className="eyebrow">POWERED BY HOLMESGPT</span><h2>Investigate with Argus</h2><p>Ask about an alert, pod, node, or spike. Include a resource name for a precise answer.</p></div>
+            <button type="button" className="clear-chat" onClick={clearChat} disabled={!question && !answer && !chatError && !asking}><Trash2 size={15}/> Clear chat</button>
+          </div>
+          <div className="suggestions">{['Why are any pods unhealthy?', 'What caused the latest CPU spike?', 'Summarize errors in hipal-main'].map(q=><button key={q} onClick={()=>setQuestion(q)}><Zap size={15}/>{q}<ArrowUpRight size={15}/></button>)}</div>
+          <form className="ask-form" onSubmit={ask}><textarea value={question} onChange={e=>setQuestion(e.target.value)} placeholder="Ask about a pod, node, alert, spike, or incident…" maxLength={1500}/><div><span>Read-only investigation</span><button className="primary" disabled={asking || !question.trim()}>{asking ? <LoaderCircle size={17} className="spin"/> : <ArrowRight size={17}/>} Investigate</button></div></form>
+          {chatError && <div className="global-error">{chatError}</div>}
+          {answer && <div className="ai-answer"><span className="eyebrow">ARGUS RESPONSE</span><pre>{typeof answer === 'string' ? answer : answer.analysis || answer.answer || answer.response || JSON.stringify(answer,null,2)}</pre>{Array.isArray(answer.tool_calls) && answer.tool_calls.length > 0 && <div className="evidence"><strong>Evidence tools used</strong>{answer.tool_calls.map((tool:any,i:number)=><span key={i}>{tool.tool_name || tool.name || "Investigation tool"}</span>)}</div>}</div>}
+        </section>
+      </div>}
       {(page === 'Alerts' || page === 'Argus AI') && <AutoRcaPanel incidents={incidents}/> }
       <footer><span>PHAROS · hipal-main · ap-south-1</span><span>Updated {overview?.at ? new Date(overview.at).toLocaleTimeString() : '—'} · 30s refresh</span></footer></div>
     </main>
