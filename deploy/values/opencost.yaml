@@ -1,0 +1,35 @@
+# Chart: opencost-charts/opencost 2.5.37.
+# This chart uses clusterName as the Kubernetes DNS suffix.
+clusterName: cluster.local
+opencost:
+  nodeSelector:
+    eks.amazonaws.com/capacityType: SPOT
+  prometheus:
+    internal:
+      enabled: true
+      namespaceName: monitoring
+      serviceName: monitoring-kube-prometheus-prometheus
+      port: 9090
+  exporter:
+    defaultClusterId: hipal-main
+    resources:
+      requests:
+        cpu: 50m
+        memory: 150Mi
+      limits:
+        memory: 450Mi
+    persistence:
+      enabled: true
+      storageClass: pharos-gp3
+      accessMode: ReadWriteOnce
+      size: 5Gi
+  metrics:
+    kubeStateMetrics:
+      emitKsmV1Metrics: false
+      emitKsmV1MetricsOnly: false
+    serviceMonitor:
+      enabled: true
+      additionalLabels:
+        release: monitoring
+  ui:
+    enabled: false # PHAROS will provide the cost dashboard.

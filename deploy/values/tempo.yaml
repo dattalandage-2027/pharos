@@ -1,0 +1,18 @@
+# Chart: grafana/tempo 1.24.4. Add trace ingestion only after apps emit OTLP.
+tempo:
+  retention: 168h
+  memBallastSizeMbs: 0
+  resources:
+    requests:
+      cpu: 100m
+      memory: 250Mi
+    limits:
+      memory: 650Mi
+
+persistence:
+  enabled: true
+  storageClassName: pharos-gp3
+  size: 10Gi
+
+nodeSelector:
+  eks.amazonaws.com/capacityType: SPOT

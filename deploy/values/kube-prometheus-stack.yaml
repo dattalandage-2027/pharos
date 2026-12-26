@@ -1,0 +1,121 @@
+# Chart: prometheus-community/kube-prometheus-stack 96.10.0
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+    kubePrometheusNodeRecording: false
+    node: false
+    nodeExporterAlerting: false
+    nodeExporterRecording: false
+
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+nodeExporter:
+  enabled: false # Existing On-Demand nodes have no spare pod slots.
+
+prometheusOperator:
+  tls:
+    enabled: false
+  nodeSelector:
+    eks.amazonaws.com/capacityType: SPOT
+  admissionWebhooks:
+    enabled: false
+  resources:
+    requests:
+      cpu: 100m
+      memory: 150Mi
+    limits:
+      memory: 300Mi
+
+prometheus:
+  prometheusSpec:
+    nodeSelector:
+      eks.amazonaws.com/capacityType: SPOT
+    retention: 7d
+    retentionSize: 7GB
+    resources:
+      requests:
+        cpu: 250m
+        memory: 700Mi
+      limits:
+        memory: 1500Mi
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: pharos-gp3
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 10Gi
+
+alertmanager:
+  alertmanagerSpec:
+    alertmanagerConfigSelector:
+      matchLabels:
+        release: monitoring
+    alertmanagerConfigMatcherStrategy:
+      type: OnNamespaceExceptForAlertmanagerNamespace
+    nodeSelector:
+      eks.amazonaws.com/capacityType: SPOT
+    retention: 168h
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: pharos-gp3
+          accessModes: [ReadWriteOnce]
+          resources:
+            requests:
+              storage: 2Gi
+    resources:
+      requests:
+        cpu: 50m
+        memory: 100Mi
+      limits:
+        memory: 250Mi
+
+kube-state-metrics:
+  nodeSelector:
+    eks.amazonaws.com/capacityType: SPOT
+  resources:
+    requests:
+      cpu: 50m
+      memory: 100Mi
+    limits:
+      memory: 250Mi
+
+grafana:
+  nodeSelector:
+    eks.amazonaws.com/capacityType: SPOT
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      access: proxy
+      url: http://loki.monitoring.svc.cluster.local:3100
+    - name: Tempo
+      type: tempo
+      access: proxy
+      url: http://tempo.monitoring.svc.cluster.local:3200
+  resources:
+    requests:
+      cpu: 100m
+      memory: 200Mi
+    limits:
+      memory: 450Mi
+  persistence:
+    enabled: true
+    storageClassName: pharos-gp3
+    accessModes: [ReadWriteOnce]
+    size: 5Gi
+  # Keep Grafana internal until authentication and the public hostname are ready.
+  ingress:
+    enabled: false

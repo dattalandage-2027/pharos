@@ -1,0 +1,41 @@
+# Chart: robusta/holmes 0.50.0. Install only after pharos-holmes-llm Secret exists.
+replicas: 1
+nodeSelector:
+  eks.amazonaws.com/capacityType: SPOT
+resources:
+  requests:
+    cpu: 150m
+    memory: 700Mi
+  limits:
+    memory: 1300Mi
+extraEnvVarsSecrets:
+  - pharos-holmes-llm
+modelList:
+  gpt-4.1-mini:
+    model: openai/gpt-4.1-mini
+    api_key: envRef:OPENAI_API_KEY
+toolsets:
+  kubernetes/live-metrics:
+    enabled: true
+  prometheus/metrics:
+    enabled: true
+    subtype: prometheus
+    config:
+      prometheus_url: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+  grafana/loki:
+    enabled: true
+    config:
+      api_url: http://loki.monitoring.svc.cluster.local:3100
+  grafana/tempo:
+    enabled: true
+    config:
+      api_url: http://tempo.monitoring.svc.cluster.local:3200
+  robusta:
+    enabled: false
+  internet:
+    enabled: false
+  bash:
+    enabled: false
+mcpAddons:
+  aws:
+    enabled: false
