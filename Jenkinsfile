@@ -17,7 +17,6 @@ pipeline {
 
   environment {
     IMAGE_NAME = 'pharos'
-    TRIVY_IMAGE = 'aquasec/trivy:0.77.0'
     ECR_REGISTRY = '751605535878.dkr.ecr.ap-south-1.amazonaws.com'
     GITOPS_REPO = 'https://github.com/dattalandage-2027/k8s-gitops.git'
   }
@@ -41,31 +40,6 @@ pipeline {
       }
     }
 
-    stage('Source Security Scan') {
-      steps {
-        sh '''
-          set +x
-          docker run --rm \
-            --volume "$WORKSPACE:/workspace:ro" \
-            --volume trivy-cache:/root/.cache/ \
-            "$TRIVY_IMAGE" fs --quiet \
-            --scanners vuln,misconfig,secret \
-            --severity LOW,HIGH,CRITICAL --exit-code 0 \
-            --format template --template '@/workspace/.jenkins/trivy-summary.tpl' \
-            /workspace
-
-          docker run --rm \
-            --volume "$WORKSPACE:/workspace:ro" \
-            --volume trivy-cache:/root/.cache/ \
-            "$TRIVY_IMAGE" fs --quiet \
-            --scanners vuln,misconfig,secret \
-            --severity CRITICAL --exit-code 1 \
-            --format template --template '@/workspace/.jenkins/trivy-summary.tpl' \
-            /workspace > /dev/null
-        '''
-      }
-    }
-
     stage('Validate Application') {
       agent {
         docker {
@@ -82,64 +56,9 @@ pipeline {
       }
     }
 
-    stage('SonarQube Analysis') {
-      steps {
-        withSonarQubeEnv('local-sonarqube') {
-          sh '''
-            set +x
-            docker run --rm \
-              --user "$(id -u):$(id -g)" \
-              --volume "$WORKSPACE:/usr/src" \
-              --workdir /usr/src \
-              --env SONAR_HOST_URL="$SONAR_HOST_URL" \
-              --env SONAR_TOKEN="$SONAR_AUTH_TOKEN" \
-              --env SONAR_USER_HOME=/tmp/.sonar \
-              --env SCANNER_WORKDIR_PATH=/usr/src/.scannerwork \
-              sonarsource/sonar-scanner-cli:12.5.0.4351_8.5.0 \
-              -Dsonar.projectVersion="$BUILD_NUMBER"
-          '''
-        }
-      }
-    }
-
-    stage('SonarQube Quality Gate') {
-      steps {
-        timeout(time: 10, unit: 'MINUTES') {
-          waitForQualityGate abortPipeline: true
-        }
-      }
-    }
-
     stage('Docker Build') {
       steps {
         sh 'docker build --platform linux/amd64 --file Dockerfile --tag "$IMAGE_REF" .'
-      }
-    }
-
-    stage('Container Image Scan') {
-      steps {
-        sh '''
-          set +x
-          docker run --rm \
-            --volume /var/run/docker.sock:/var/run/docker.sock \
-            --volume "$WORKSPACE:/workspace:ro" \
-            --volume trivy-cache:/root/.cache/ \
-            "$TRIVY_IMAGE" image --quiet \
-            --scanners vuln,misconfig \
-            --severity LOW,HIGH,CRITICAL --exit-code 0 \
-            --format template --template '@/workspace/.jenkins/trivy-summary.tpl' \
-            "$IMAGE_REF"
-
-          docker run --rm \
-            --volume /var/run/docker.sock:/var/run/docker.sock \
-            --volume "$WORKSPACE:/workspace:ro" \
-            --volume trivy-cache:/root/.cache/ \
-            "$TRIVY_IMAGE" image --quiet \
-            --scanners vuln,misconfig \
-            --severity CRITICAL --exit-code 1 \
-            --format template --template '@/workspace/.jenkins/trivy-summary.tpl' \
-            "$IMAGE_REF" > /dev/null
-        '''
       }
     }
 

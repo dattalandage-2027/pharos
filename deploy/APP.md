@@ -45,11 +45,10 @@ docker push "$IMAGE"
 ```
 
 Alternatively, create a Jenkins Pipeline job for the PHAROS `main` branch
-using this repository's `Jenkinsfile`. It follows the food app pipelines:
-source scan, tests and build, SonarQube quality gate, image scan, and ECR
-push. The first run keeps `UPDATE_GITOPS=false`, so you can apply the
-manifests yourself. The job uses existing Jenkins credential `aws-ecr-push`
-and SonarQube connection `local-sonarqube`. After you have pushed the
+using this repository's `Jenkinsfile`. It checks out the source, runs tests
+and a type check, builds the app and container, then pushes to ECR. The first
+run keeps `UPDATE_GITOPS=false`, so you can apply the manifests yourself.
+The job uses existing Jenkins credential `aws-ecr-push`. After you have pushed the
 GitOps manifests and connected Argo CD to the `pharos` path, you may set
 `UPDATE_GITOPS=true`; that stage also requires `gitops-github-push` and
 will commit and push the new image tag to `k8s-gitops/main`.
